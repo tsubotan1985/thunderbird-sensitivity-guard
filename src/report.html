@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Sensitivity Label Guard</title>
+    <link rel="stylesheet" href="report.css" />
+  </head>
+  <body>
+    <header>
+      <div class="badge" id="badge">!</div>
+      <div>
+        <h1 id="headline">…</h1>
+        <p class="meta" id="meta"></p>
+      </div>
+    </header>
+
+    <section id="blocksSection">
+      <h2 id="blocksHeading"></h2>
+      <ul id="blocks" class="findings"></ul>
+    </section>
+
+    <section id="warnsSection">
+      <h2 id="warnsHeading"></h2>
+      <ul id="warns" class="findings"></ul>
+    </section>
+
+    <section>
+      <h2 id="recipientsHeading"></h2>
+      <p id="recipients" class="plain"></p>
+    </section>
+
+    <section id="messageSection">
+      <h2 id="messageHeading"></h2>
+      <p id="messageLabel" class="plain"></p>
+    </section>
+
+    <section>
+      <h2 id="attachmentsHeading"></h2>
+      <ul id="attachments" class="files"></ul>
+    </section>
+
+    <section class="override">
+      <p class="hint" id="overrideHint"></p>
+      <textarea id="reason" rows="3"></textarea>
+      <div class="buttons">
+        <button id="closeButton" class="secondary"></button>
+        <button id="overrideButton" class="primary"></button>
+      </div>
+      <p id="overrideStatus" class="status"></p>
+    </section>
+
+    <script src="lib/i18n.js"></script>
+    <script src="report.js"></script>
+  </body>
+</html>

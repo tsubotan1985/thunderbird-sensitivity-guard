@@ -1,0 +1,159 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1c1c1e;
+  --muted: #5f6368;
+  --bg: #ffffff;
+  --line: #d9d9de;
+  --block: #b3261e;
+  --warn: #8a5a00;
+  --pass: #1b6b3a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f2f2f4;
+    --muted: #a9a9b2;
+    --bg: #1e1e22;
+    --line: #3a3a41;
+    --block: #ff8a80;
+    --warn: #f0c36d;
+    --pass: #8bd6a3;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 20px 24px 32px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.6 -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+header {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.badge {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #fff;
+  background: var(--block);
+}
+
+.badge.pass { background: var(--pass); }
+
+h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+}
+
+h2 {
+  margin: 22px 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.findings, .files {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.findings li {
+  margin: 6px 0;
+}
+
+.findings li.block { color: var(--block); }
+.findings li.warn { color: var(--warn); }
+
+.files li {
+  margin: 4px 0;
+  color: var(--muted);
+}
+
+.files .name { color: var(--fg); }
+
+.plain {
+  margin: 0;
+  color: var(--muted);
+}
+
+.override {
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+button {
+  font: inherit;
+  padding: 7px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--block);
+  color: var(--block);
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.status {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+  font-size: 13px;
+}
+
+.status.error { color: var(--block); }
+.status.ok { color: var(--pass); }

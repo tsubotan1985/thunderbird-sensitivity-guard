@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Sensitivity Label Guard",
+  "version": "0.1.0",
+  "description": "Checks Microsoft Purview sensitivity labels on outgoing messages and attachments, and stops non-compliant mail before it is sent.",
+  "author": "Yoichi Tsubota",
+  "homepage_url": "https://github.com/tsubotan1985/thunderbird-sensitivity-guard",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "sensitivity-label-guard@tsubotan1985.github.io",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": ["compose", "storage"],
+  "background": {
+    "scripts": [
+      "src/lib/i18n.js",
+      "src/lib/zip.js",
+      "src/lib/labels.js",
+      "src/lib/policy.js",
+      "src/lib/attachments.js",
+      "src/background.js"
+    ]
+  },
+  "options_ui": {
+    "page": "src/options.html",
+    "open_in_tab": true
+  },
+  "compose_action": {
+    "default_title": "Sensitivity check",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  }
+}

@@ -1,0 +1,111 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1c1c1e;
+  --muted: #5f6368;
+  --bg: #ffffff;
+  --line: #d9d9de;
+  --accent: #1b6b3a;
+  --error: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f2f2f4;
+    --muted: #a9a9b2;
+    --bg: #1e1e22;
+    --line: #3a3a41;
+    --accent: #8bd6a3;
+    --error: #ff8a80;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.65 -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+h1 {
+  font-size: 18px;
+  margin: 0 0 24px;
+}
+
+h2 {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+section { margin-bottom: 26px; }
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.help {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-weight: 400;
+  margin: 6px 0;
+}
+
+.check input { margin-top: 4px; }
+
+textarea {
+  width: 100%;
+  padding: 9px 11px;
+  font: 13px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+button {
+  font: inherit;
+  padding: 7px 18px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.status {
+  min-height: 1.4em;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.status.ok { color: var(--accent); }
+.status.error { color: var(--error); }

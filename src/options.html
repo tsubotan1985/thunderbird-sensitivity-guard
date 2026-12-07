@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Sensitivity Label Guard options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <h1 id="title"></h1>
+
+    <section>
+      <label for="orgDomains" id="orgDomainsLabel"></label>
+      <p class="help" id="orgDomainsHelp"></p>
+      <textarea id="orgDomains" rows="4" spellcheck="false"></textarea>
+    </section>
+
+    <section>
+      <h2 id="rulesHeading"></h2>
+      <label class="check"><input type="checkbox" id="rule_blockSecret" /> <span></span></label>
+      <label class="check"><input type="checkbox" id="rule_blockUnlabeledOffice" /> <span></span></label>
+      <label class="check"><input type="checkbox" id="rule_blockInternalToExternal" /> <span></span></label>
+      <label class="check"><input type="checkbox" id="rule_blockUnreadableOffice" /> <span></span></label>
+      <label class="check"><input type="checkbox" id="rule_blockLegacyFormats" /> <span></span></label>
+      <label class="check"><input type="checkbox" id="rule_warnExternalRecipients" /> <span></span></label>
+    </section>
+
+    <section>
+      <label for="labelNameMap" id="mapHeading"></label>
+      <p class="help" id="mapHelp"></p>
+      <textarea id="labelNameMap" rows="8" spellcheck="false"></textarea>
+    </section>
+
+    <div class="buttons">
+      <button id="resetButton" class="secondary"></button>
+      <button id="saveButton" class="primary"></button>
+    </div>
+    <p id="status" class="status"></p>
+
+    <script src="options.js"></script>
+  </body>
+</html>
