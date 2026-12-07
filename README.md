@@ -64,7 +64,9 @@ Options are in **Add-ons and Themes → Sensitivity Label Guard → Options**.
 - **Rules** — the six checks above, each on/off.
 - **Label name map** — optional JSON, for labels whose names carry no clue:
   `{"Project Falcon": "secret"}`. Values are
-  `secret` / `confidential` / `internal` / `general`. Without a map, the name is
+  `secret` / `confidential` / `internal` / `general`. Org-specific internal
+  markings belong here too: if your internal-only label is a word the default
+  table does not list, map it to `internal`. Without a map, the name is
   matched against 極秘 / 社外秘 / 秘 / 一般 and their English equivalents,
   plus `C1`/`C2`/`C3` tokens.
 
