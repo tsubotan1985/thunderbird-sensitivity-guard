@@ -77,6 +77,22 @@ textarea {
   resize: vertical;
 }
 
+input[type="text"] {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 11px;
+  font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.warning {
+  margin-top: 4px;
+  color: var(--error);
+}
+
 .buttons {
   display: flex;
   gap: 10px;

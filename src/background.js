@@ -61,6 +61,7 @@ function summarize(verdict, attachments, recipients, message, tabId, details) {
       unresolved: recipients.unresolved.map((u) => u.raw),
     },
     attachments: attachments.map((a) => ({
+      id: a.id,
       name: a.name,
       kind: a.kind,
       rank: a.rank,
@@ -129,4 +130,71 @@ browser.runtime.onMessage.addListener(async (message) => {
   if (message.type === "sg:settings") {
     return { settings: await getSettings() };
   }
+
+  if (message.type === "sg:apply-general") {
+    return applyGeneral(message);
+  }
 });
+
+/*
+ * Writes the configured General label into one Office attachment and swaps the
+ * attachment in the compose window. The file on disk is never touched, because
+ * the composer holds its own copy: only replacing the attachment changes what
+ * would actually be sent.
+ */
+async function applyGeneral(message) {
+  const tabId = message.tabId;
+  const attachmentId = message.attachmentId;
+  if (typeof tabId !== "number" || typeof attachmentId !== "number") {
+    return { ok: false, error: "badRequest" };
+  }
+
+  const settings = await getSettings();
+  const write = settings.labelWrite;
+  if (!/^[0-9a-fA-F-]{36}$/.test(write.guid) || !write.name) {
+    return { ok: false, error: "notConfigured" };
+  }
+
+  const attachments = await browser.compose.listAttachments(tabId);
+  const attachment = attachments.find((a) => a.id === attachmentId);
+  if (!attachment) return { ok: false, error: "attachmentMissing" };
+  if (SGPolicy.kindOf(attachment.name) !== "office") return { ok: false, error: "unsupported" };
+
+  let result;
+  try {
+    const file = await browser.compose.getAttachmentFile(attachmentId);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    result = await SGLabelsWrite.applyLabel(bytes, write);
+    if (!result.changed) return { ok: false, error: result.reason || "writeFailed" };
+
+    const replacement = new File([result.bytes], attachment.name, { type: file.type || "" });
+    await browser.compose.updateAttachment(tabId, attachmentId, { file: replacement });
+  } catch (e) {
+    console.error("Sensitivity Guard: label write failed", e);
+    return { ok: false, error: "writeFailed", message: String(e && e.message ? e.message : e) };
+  }
+
+  // Read the attachment back: the composer's copy is what will be sent.
+  let verified = false;
+  try {
+    const again = await browser.compose.getAttachmentFile(attachmentId);
+    const parsed = SGLabels.describe(await SGLabels.fromOfficeBytes(new Uint8Array(await again.arrayBuffer())));
+    verified = parsed.labelled && parsed.rank === "general";
+  } catch (e) {
+    console.warn("Sensitivity Guard: could not verify the rewritten attachment", e);
+  }
+
+  const stored = await browser.storage.local.get("labelLog");
+  const log = stored.labelLog || [];
+  log.unshift({
+    t: new Date().toISOString(),
+    tabId,
+    name: attachment.name,
+    label: result.labelName,
+    guid: write.guid,
+    verified,
+  });
+  await browser.storage.local.set({ labelLog: log.slice(0, 200) });
+
+  return { ok: true, label: result.labelName, verified };
+}

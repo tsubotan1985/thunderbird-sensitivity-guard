@@ -86,6 +86,8 @@ function render(payload) {
   el("overrideButton").textContent = SGI18n.t("override");
   el("overrideHint").textContent = SGI18n.t("overrideHint");
   el("reason").placeholder = SGI18n.t("overridePlaceholder");
+  el("fixHeading").textContent = SGI18n.t("fixHeading");
+  el("fixHint").textContent = SGI18n.t("fixHint");
 
   el("closeButton").addEventListener("click", () => window.close());
 
@@ -118,3 +120,88 @@ function render(payload) {
 
 const payload = decodePayload();
 if (payload) render(payload);
+if (payload) setupFix(payload);
+
+/*
+ * Offers to write the General label into unlabelled Office attachments and
+ * replace them in the composer. Only files that are readable and carry no
+ * label are listed: a labelled file is never rewritten.
+ */
+const ERROR_KEYS = {
+  "already-labeled": "err_alreadyLabeled",
+  unsupported: "err_unsupported",
+  writeFailed: "err_writeFailed",
+  attachmentMissing: "err_attachmentMissing",
+  notConfigured: "err_notConfigured",
+  badRequest: "err_badRequest",
+};
+
+async function setupFix(current) {
+  const candidates = (current.attachments || []).filter(
+    (a) => a.kind === "office" && !a.labelled && a.readable && !a.oversize
+  );
+  if (!candidates.length) return;
+
+  el("fixSection").hidden = false;
+
+  let configured = false;
+  try {
+    const response = await browser.runtime.sendMessage({ type: "sg:settings" });
+    const write = (response && response.settings && response.settings.labelWrite) || {};
+    configured = Boolean(write.guid && write.name);
+  } catch (e) {
+    console.error("Sensitivity Guard: settings unavailable", e);
+  }
+
+  if (!configured) {
+    const li = document.createElement("li");
+    li.textContent = SGI18n.t("fixNotConfigured");
+    el("fix").appendChild(li);
+    return;
+  }
+
+  for (const attachment of candidates) {
+    const li = document.createElement("li");
+
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = attachment.name;
+
+    const status = document.createElement("span");
+    status.className = "status";
+
+    const button = document.createElement("button");
+    button.className = "small";
+    button.textContent = SGI18n.t("fixButton");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.className = "status";
+      status.textContent = SGI18n.t("fixRunning");
+
+      const response = await browser.runtime.sendMessage({
+        type: "sg:apply-general",
+        tabId: current.tabId,
+        attachmentId: attachment.id,
+      });
+
+      if (response && response.ok) {
+        name.classList.add("done");
+        status.className = "status ok";
+        status.textContent = SGI18n.t("fixDone", { name: attachment.name, label: response.label });
+      } else {
+        const code = (response && response.error) || "writeFailed";
+        status.className = "status error";
+        status.textContent = SGI18n.t("fixFailed", {
+          error: SGI18n.t(ERROR_KEYS[code] || "err_writeFailed"),
+        });
+        button.disabled = false;
+      }
+    });
+
+    li.appendChild(name);
+    li.appendChild(status);
+    li.appendChild(button);
+    el("fix").appendChild(li);
+  }
+}
+

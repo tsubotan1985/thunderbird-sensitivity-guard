@@ -13,11 +13,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-for (const rel of ["src/lib/zip.js", "src/lib/labels.js", "src/lib/policy.js"]) {
+for (const rel of ["src/lib/zip.js", "src/lib/zipwrite.js", "src/lib/labels.js", "src/lib/labelwrite.js", "src/lib/policy.js"]) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, rel), "utf8"), { filename: rel });
 }
 
-const { SGZip, SGLabels, SGPolicy } = globalThis;
+const { SGZip, SGZipWrite, SGLabels, SGLabelsWrite, SGPolicy } = globalThis;
 
 let passed = 0;
 const failures = [];
@@ -145,8 +145,14 @@ function customXml(entries) {
 
 async function docx({ label, enabled = true, deflate = true, xml = null } = {}) {
   const files = [
-    { name: "[Content_Types].xml", data: "<Types/>" },
-    { name: "word/document.xml", data: "<w:document/>" },
+    { name: "[Content_Types].xml", data: '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+    {
+      name: "_rels/.rels",
+      data:
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    },
+    { name: "word/document.xml", data: "<w:document>hello</w:document>" },
   ];
   if (xml !== null) {
     files.push({ name: "docProps/custom.xml", data: xml });
@@ -477,6 +483,142 @@ check("policy: several attachments produce several reasons", () => {
     { to: ["a@example.go.jp"] }
   );
   eq(v.blocks.map((b) => b.code), ["unlabeledAttachment", "secretAttachment"], "codes");
+});
+
+/* ---------- writing the General label ---------- */
+
+const GENERAL = { guid: GUID, name: "C1-General", siteId: "cb46c030-1825-4e81-a295-151c039dbf02" };
+
+await checkAsync("write: unlabelled docx gets the General label", async () => {
+  const before = new Uint8Array(await docx({}));
+  const result = await SGLabelsWrite.applyLabel(before, GENERAL);
+  eq(result.changed, true, "changed");
+  const parsed = await SGLabels.fromOfficeBytes(result.bytes);
+  eq(parsed.labelName, "C1-General", "labelName");
+  eq(parsed.guid, GUID, "guid");
+  eq(parsed.enabled, true, "enabled");
+  eq(SGLabels.describe(parsed).rank, "general", "rank");
+});
+
+await checkAsync("write: keeps the rest of the package intact", async () => {
+  const before = new Uint8Array(await docx({}));
+  const result = await SGLabelsWrite.applyLabel(before, GENERAL);
+  const entries = SGZip.entries(result.bytes);
+  eq(entries.has("word/document.xml"), true, "document part");
+  eq(entries.has("_rels/.rels"), true, "rels");
+  eq(await SGZip.readText(result.bytes, "word/document.xml"), "<w:document>hello</w:document>", "document body");
+});
+
+await checkAsync("write: registers the part in Content_Types and rels", async () => {
+  const before = new Uint8Array(await docx({}));
+  const result = await SGLabelsWrite.applyLabel(before, GENERAL);
+  const contentTypes = await SGZip.readText(result.bytes, "[Content_Types].xml");
+  const rels = await SGZip.readText(result.bytes, "_rels/.rels");
+  if (!/PartName="\/docProps\/custom\.xml"/.test(contentTypes)) throw new Error("no content-type override");
+  if (!/custom-properties/.test(rels)) throw new Error("no custom-properties relationship");
+  return true;
+});
+
+await checkAsync("write: matches the shapes Set-AIPFileLabel produces", async () => {
+  const result = await SGLabelsWrite.applyLabel(new Uint8Array(await docx({})), GENERAL);
+  const xml = await SGZip.readText(result.bytes, "docProps/custom.xml");
+  // The labeller reads IsLabeled=false when ActionId is missing or when
+  // Enabled/ContentBits are typed as bool/i4 instead of lpwstr.
+  if (!new RegExp(`name="MSIP_Label_${GUID}_ActionId"><vt:lpwstr>[0-9a-f-]{36}</vt:lpwstr>`).test(xml)) {
+    throw new Error("ActionId missing or not a GUID");
+  }
+  if (!new RegExp(`_Enabled"><vt:lpwstr>true</vt:lpwstr>`).test(xml)) throw new Error("Enabled is not lpwstr true");
+  if (!/_ContentBits"><vt:lpwstr>0<\/vt:lpwstr>/.test(xml)) throw new Error("ContentBits is not lpwstr");
+  if (!/_SetDate"><vt:lpwstr>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z</.test(xml)) {
+    throw new Error("SetDate is not second-precision UTC");
+  }
+  return true;
+});
+
+await checkAsync("write: does not duplicate registrations on a second file", async () => {
+  const xml =
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>';
+  const files = [
+    { name: "[Content_Types].xml", data: xml },
+    { name: "_rels/.rels", data: '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>' },
+    { name: "word/document.xml", data: "<w:document/>" },
+  ];
+  const result = await SGLabelsWrite.applyLabel(new Uint8Array(makeZip(files)), GENERAL);
+  const contentTypes = await SGZip.readText(result.bytes, "[Content_Types].xml");
+  const rels = await SGZip.readText(result.bytes, "_rels/.rels");
+  eq((contentTypes.match(/docProps\/custom\.xml/g) || []).length, 1, "content-type entries");
+  eq((rels.match(/custom-properties/g) || []).length, 1, "relationship entries");
+});
+
+await checkAsync("write: existing custom properties survive", async () => {
+  const existing = customXml([["MyOwnProperty", "keep me"]]);
+  const before = new Uint8Array(await docx({ xml: existing }));
+  const result = await SGLabelsWrite.applyLabel(before, GENERAL);
+  const wanted = await SGZip.readText(result.bytes, "docProps/custom.xml");
+  if (!/MyOwnProperty/.test(wanted)) throw new Error("lost MyOwnProperty");
+  if (!/MSIP_Label_/.test(wanted)) throw new Error("no MSIP property");
+  const parsed = await SGLabels.fromOfficeBytes(result.bytes);
+  eq(parsed.labelName, "C1-General", "labelName");
+});
+
+await checkAsync("write: declares the vt namespace on the root element", async () => {
+  const result = await SGLabelsWrite.applyLabel(new Uint8Array(await docx({})), GENERAL);
+  const xml = await SGZip.readText(result.bytes, "docProps/custom.xml");
+  if (!/<Properties[^>]*xmlns:vt="http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/docPropsVTypes"/.test(xml)) {
+    throw new Error("vt namespace is not on the root");
+  }
+  return true;
+});
+
+await checkAsync("write: refuses a file that already carries a label", async () => {
+  const before = new Uint8Array(await docx({ label: "C2-Internal" }));
+  const result = await SGLabelsWrite.applyLabel(before, GENERAL);
+  eq(result.changed, false, "changed");
+  eq(result.reason, "already-labeled", "reason");
+});
+
+await checkAsync("write: rejects a malformed GUID", async () => {
+  try {
+    await SGLabelsWrite.applyLabel(new Uint8Array(await docx({})), { guid: "not-a-guid", name: "x", siteId: "" });
+    return false;
+  } catch (e) {
+    return /GUID/.test(e.message);
+  }
+});
+
+await checkAsync("write: rejects a package without [Content_Types].xml", async () => {
+  const files = [{ name: "word/document.xml", data: "<w:document/>" }];
+  try {
+    await SGLabelsWrite.applyLabel(new Uint8Array(makeZip(files)), GENERAL);
+    return false;
+  } catch (e) {
+    return /OOXML/.test(e.message);
+  }
+});
+
+await checkAsync("zipwrite: replaces one entry and keeps the others readable", async () => {
+  const before = makeZip([
+    { name: "a.txt", data: "first" },
+    { name: "b.txt", data: "second" },
+  ]);
+  const after = await SGZipWrite.rebuild(new Uint8Array(before), {
+    replace: { "b.txt": new TextEncoder().encode("changed and much longer than before") },
+  });
+  const entries = SGZip.entries(after);
+  eq(entries.size, 2, "entry count");
+  eq(await SGZip.readText(after, "a.txt"), "first", "a");
+  eq(await SGZip.readText(after, "b.txt"), "changed and much longer than before", "b");
+});
+
+await checkAsync("zipwrite: adds a new entry", async () => {
+  const before = makeZip([{ name: "a.txt", data: "first" }]);
+  const after = await SGZipWrite.rebuild(new Uint8Array(before), {
+    add: { "docProps/custom.xml": new TextEncoder().encode("<x/>") },
+  });
+  const entries = SGZip.entries(after);
+  eq(entries.size, 2, "entry count");
+  eq(await SGZip.readText(after, "docProps/custom.xml"), "<x/>", "added entry");
 });
 
 /* ---------- package integrity ---------- */

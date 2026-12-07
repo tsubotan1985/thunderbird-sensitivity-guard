@@ -26,10 +26,13 @@ var SGPolicy = (function () {
       warnExternalRecipients: false,
     },
     labelNameMap: {},
+    // Writing a label is opt-in and limited to one label, the General one.
+    labelWrite: { guid: "", name: "", siteId: "" },
   };
 
   function mergeSettings(stored) {
     const s = stored || {};
+    const write = s.labelWrite && typeof s.labelWrite === "object" ? s.labelWrite : {};
     return {
       orgDomains: Array.isArray(s.orgDomains) && s.orgDomains.length
         ? s.orgDomains.map((d) => String(d).trim().toLowerCase()).filter(Boolean)
@@ -38,6 +41,11 @@ var SGPolicy = (function () {
       labelNameMap: s.labelNameMap && typeof s.labelNameMap === "object"
         ? s.labelNameMap
         : {},
+      labelWrite: {
+        guid: String(write.guid || "").trim(),
+        name: String(write.name || "").trim(),
+        siteId: String(write.siteId || "").trim(),
+      },
     };
   }
 

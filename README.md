@@ -36,7 +36,11 @@ Every rule can be turned off or downgraded to a warning in the options page.
 
 ## What it does not do
 
-- It does not encrypt, decrypt, or apply labels. It reads them.
+- It does not encrypt, decrypt, or apply labels other than the one General
+  label you configure. It reads them, and (optionally) writes that one.
+- The written label is **self-declared metadata**. It is not issued by Purview,
+  and it is not proof that the content is General. Only use it on files you know
+  are General.
 - It does not bypass server-side DLP. If Exchange blocks the message, you still
   get *Message Blocked*. The report window says so, and the override only skips
   this client-side warning.
@@ -67,6 +71,40 @@ Options are in **Add-ons and Themes → Sensitivity Label Guard → Options**.
 The compose toolbar button runs the same check on demand and shows the verdict
 without cancelling anything.
 
+## Writing the General label (optional)
+
+When a send is stopped because an Office attachment has no label, the block
+window can offer **“Write General and replace”**. Fill in three fields in
+Options to enable it: the label GUID, its internal name (`C1-General`), and
+the tenant SiteId.
+
+What it actually does:
+
+1. Reads the attachment bytes out of the composer.
+2. Adds `MSIP_Label_<GUID>_*` to `docProps/custom.xml`, creating the part and its
+   `[Content_Types].xml` / `_rels/.rels` registrations when absent.
+3. Rebuilds the ZIP, swaps the attachment with `compose.updateAttachment()`, and
+   reads it back to confirm the label is there.
+
+The file on disk is not touched: the composer keeps its own copy, so editing the
+original would change nothing about what gets sent.
+
+Guardrails, on purpose:
+
+- **Only the configured label, and only General.** Nothing above General is
+  implemented, so the add-on cannot upgrade its own authority.
+- **Never a downgrade.** A file that already carries any label is refused;
+  rewriting 社外秘 down to 一般 is exactly the accident this tool must not
+  make easy.
+- **Office only.** PDF labels live in XMP and need a different writer; use
+  Acrobat or `Set-AIPFileLabel` for those.
+- Each click covers one file, and every write is logged with a timestamp.
+
+Three details are load-bearing. `_ActionId` must be present, `_Enabled` and
+`_ContentBits` must be `vt:lpwstr` (not `vt:bool` / `vt:i4`), and `_SetDate`
+uses second-precision UTC. Without them the official labeller reports
+`IsLabeled=false` even though the document opens fine.
+
 ## How labels are read
 
 | Where | What | Form |
@@ -80,21 +118,28 @@ reported as “unknown” and only warns.
 
 ## Verified
 
-- 51 unit tests (`node test/run-tests.mjs`): ZIP reader on stored and deflated
-  entries, Office labels, four PDF metadata forms including Shift-JIS and
-  UTF-16BE values, header parsing, recipient classification, and every policy
+- 63 unit tests (`node test/run-tests.mjs`): ZIP reading and writing, Office
+  labels, four PDF metadata forms including Shift-JIS and UTF-16BE values,
+  header parsing, recipient classification, label writing, and every policy
   branch.
 - Real files: the PDF and PPTX paths were checked against genuinely labelled
   documents (an Office-exported PDF carrying `C1-General` in XMP, and a
   PPTX whose label name is just `C1`); both resolve to *general*, and an
   unlabelled PDF resolves to *none*.
+- Label writing was checked on a copy of a real 26 KB docx: the paragraph text
+  and all 9 tables survived, LibreOffice converted the result to PDF, and
+  `Get-AIPFileStatus` from the official Purview client reported
+  **`IsLabeled: True`** — the same as a file labeled by `Set-AIPFileLabel`, while
+  the untouched original reported `False`.
 - The API surface was checked against the schema shipped with Thunderbird 161:
   `MSIP_Labels` is an allowed custom header, `onBeforeSend` may return
-  `{ cancel: true }`, and `compose.getAttachmentFile()` exists.
+  `{ cancel: true }`, and `compose.getAttachmentFile()` / `updateAttachment()`
+  exist.
 
 Not verified: the send path inside a live compose window on a Microsoft 365
-tenant, and whether Exchange accepts a client-written `MSIP_Labels` header
-(this version writes none). Treat the first real send as a test.
+tenant, whether Exchange's DLP accepts a client-written label on an attachment,
+and whether Exchange accepts a client-written `MSIP_Labels` header (this version
+writes none). Treat the first real send as a test.
 
 ## Build
 

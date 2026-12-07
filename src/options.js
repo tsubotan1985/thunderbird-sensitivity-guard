@@ -25,6 +25,12 @@ function localize() {
   el("rulesHeading").textContent = label("rulesHeading");
   el("mapHeading").textContent = label("mapHeading");
   el("mapHelp").textContent = label("mapHelp");
+  el("labelWriteHeading").textContent = label("labelWriteHeading");
+  el("labelWriteHelp").textContent = label("labelWriteHelp");
+  el("labelGuidLabel").textContent = label("labelGuidLabel");
+  el("labelNameLabel").textContent = label("labelNameLabel");
+  el("labelSiteIdLabel").textContent = label("labelSiteIdLabel");
+  el("labelWriteWarning").textContent = label("labelWriteWarning");
   el("saveButton").textContent = label("save");
   el("resetButton").textContent = label("reset");
 
@@ -53,6 +59,9 @@ async function load() {
   el("labelNameMap").value = Object.keys(settings.labelNameMap).length
     ? JSON.stringify(settings.labelNameMap, null, 2)
     : "";
+  el("labelGuid").value = settings.labelWrite.guid;
+  el("labelName").value = settings.labelWrite.name;
+  el("labelSiteId").value = settings.labelWrite.siteId;
 }
 
 function status(text, kind) {
@@ -82,7 +91,13 @@ async function save() {
   const rules = {};
   for (const key of RULE_KEYS) rules[key] = el("rule_" + key).checked;
 
-  await browser.storage.local.set({ settings: { orgDomains: domains, rules, labelNameMap: map } });
+  const labelWrite = {
+    guid: el("labelGuid").value.trim(),
+    name: el("labelName").value.trim(),
+    siteId: el("labelSiteId").value.trim(),
+  };
+
+  await browser.storage.local.set({ settings: { orgDomains: domains, rules, labelNameMap: map, labelWrite } });
   status(label("saved"), "ok");
 }
 
