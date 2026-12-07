@@ -90,6 +90,14 @@ What it actually does:
 The file on disk is not touched: the composer keeps its own copy, so editing the
 original would change nothing about what gets sent.
 
+PDF takes a different route, because its label is XMP. The add-on appends an
+incremental update instead of rewriting the document: a new version of the
+metadata stream, a new Info dictionary carrying the same `MSIP_Label_*` keys, a
+cross-reference table, and a trailer that points back at the previous one. Pages,
+fonts and content streams are never re-encoded. If the PDF has no XMP at all
+(LibreOffice and many LaTeX outputs), a metadata part is created and the catalog
+is pointed at it.
+
 Guardrails, on purpose:
 
 - **Only the configured label, and only General.** Nothing above General is
@@ -97,8 +105,11 @@ Guardrails, on purpose:
 - **Never a downgrade.** A file that already carries any label is refused;
   rewriting 社外秘 down to 一般 is exactly the accident this tool must not
   make easy.
-- **Office only.** PDF labels live in XMP and need a different writer; use
-  Acrobat or `Set-AIPFileLabel` for those.
+- **Encrypted PDFs are refused.** Writing plain objects into an encrypted file
+  would corrupt it.
+- **PDFs whose metadata sits in an object stream are refused** with a message
+  pointing at Acrobat. That case does not appear in Office, LibreOffice or
+  browser output, but it does exist.
 - Each click covers one file, and every write is logged with a timestamp.
 - The rename is the receipt: the level is in the attachment name, a suffix that
   is already there is replaced, and running it twice does not stack them.
@@ -121,7 +132,7 @@ reported as “unknown” and only warns.
 
 ## Verified
 
-- 63 unit tests (`node test/run-tests.mjs`): ZIP reading and writing, Office
+- 77 unit tests (`node test/run-tests.mjs`): ZIP reading and writing, Office
   labels, four PDF metadata forms including Shift-JIS and UTF-16BE values,
   header parsing, recipient classification, label writing, and every policy
   branch.
@@ -134,6 +145,15 @@ reported as “unknown” and only warns.
   `Get-AIPFileStatus` from the official Purview client reported
   **`IsLabeled: True`** — the same as a file labeled by `Set-AIPFileLabel`, while
   the untouched original reported `False`.
+- PDF writing was checked on three real files: a 30-page Word export with XMP, a
+  15-page LibreOffice export with none, and a 1.1 MB Word export. Page counts
+  survived, `pdftotext -layout` output was byte-identical, pages 1-2 rendered to
+  PNG were byte-identical, and `Get-AIPFileStatus` reported `IsLabeled: True` for
+  all three while the originals reported `False`.
+- 77 unit tests cover the PDF path as well: existing XMP merged without losing
+  `dc:title`, the original bytes kept as an unchanged prefix, a readable new
+  cross-reference section, a created `/Metadata` part for a file that had none,
+  and refusals for encrypted, already-labelled and non-PDF input.
 - The API surface was checked against the schema shipped with Thunderbird 161:
   `MSIP_Labels` is an allowed custom header, `onBeforeSend` may return
   `{ cancel: true }`, and `compose.getAttachmentFile()` / `updateAttachment()`

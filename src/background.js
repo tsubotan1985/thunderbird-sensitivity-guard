@@ -158,14 +158,18 @@ async function applyGeneral(message) {
   const attachments = await browser.compose.listAttachments(tabId);
   const attachment = attachments.find((a) => a.id === attachmentId);
   if (!attachment) return { ok: false, error: "attachmentMissing" };
-  if (SGPolicy.kindOf(attachment.name) !== "office") return { ok: false, error: "unsupported" };
+
+  const kind = SGPolicy.kindOf(attachment.name);
+  if (kind !== "office" && kind !== "pdf") return { ok: false, error: "unsupported" };
 
   let result;
   let newName = attachment.name;
   try {
     const file = await browser.compose.getAttachmentFile(attachmentId);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    result = await SGLabelsWrite.applyLabel(bytes, write);
+    result = kind === "office"
+      ? await SGLabelsWrite.applyLabel(bytes, write)
+      : await SGPDFWrite.applyLabel(bytes, write);
     if (!result.changed) return { ok: false, error: result.reason || "writeFailed" };
 
     newName = SGPolicy.withLevelSuffix(attachment.name, SGI18n.rankWord("general"));
@@ -180,7 +184,10 @@ async function applyGeneral(message) {
   let verified = false;
   try {
     const again = await browser.compose.getAttachmentFile(attachmentId);
-    const parsed = SGLabels.describe(await SGLabels.fromOfficeBytes(new Uint8Array(await again.arrayBuffer())));
+    const raw = new Uint8Array(await again.arrayBuffer());
+    const parsed = SGLabels.describe(
+      kind === "office" ? await SGLabels.fromOfficeBytes(raw) : SGLabels.fromPdfBytes(raw)
+    );
     verified = parsed.labelled && parsed.rank === "general";
   } catch (e) {
     console.warn("Sensitivity Guard: could not verify the rewritten attachment", e);

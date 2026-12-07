@@ -13,11 +13,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-for (const rel of ["src/lib/zip.js", "src/lib/zipwrite.js", "src/lib/labels.js", "src/lib/labelwrite.js", "src/lib/policy.js"]) {
+for (const rel of ["src/lib/zip.js", "src/lib/zipwrite.js", "src/lib/labels.js", "src/lib/labelwrite.js", "src/lib/pdfwrite.js", "src/lib/policy.js"]) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, rel), "utf8"), { filename: rel });
 }
 
-const { SGZip, SGZipWrite, SGLabels, SGLabelsWrite, SGPolicy } = globalThis;
+const { SGZip, SGZipWrite, SGLabels, SGLabelsWrite, SGPDFWrite, SGPolicy } = globalThis;
 
 let passed = 0;
 const failures = [];
@@ -635,6 +635,140 @@ check("rename: never stacks the same suffix twice", () => {
 
 check("rename: leaves unrelated parenthetical names alone", () => {
   eq(SGPolicy.withLevelSuffix("a_(v2).docx", "一般"), "a_(v2)_(一般).docx", "version suffix kept");
+});
+
+/* ---------- writing the General label into a PDF ---------- */
+
+const XMP_PACKET =
+  '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>' +
+  '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+  '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+  "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Original title</rdf:li></rdf:Alt></dc:title>" +
+  "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+
+// Minimal but structurally valid PDF, built so the xref offsets are real.
+function makePdf({ withXmp = true, encrypted = false, labelled = false, xmp = XMP_PACKET } = {}) {
+  const chunks = [];
+  const offsets = [];
+  let position = 0;
+
+  function write(text) {
+    const buffer = Buffer.from(text, "latin1");
+    chunks.push(buffer);
+    position += buffer.length;
+  }
+
+  function object(num, body) {
+    offsets[num] = position;
+    write(`${num} 0 obj\n${body}\nendobj\n`);
+  }
+
+  write("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n");
+
+  let packet = xmp;
+  if (labelled) {
+    packet = xmp.replace(
+      "</rdf:Description>",
+      "<pdfx:MSIP_Label_" + GUID + "_Enabled>true</pdfx:MSIP_Label_" + GUID + "_Enabled>" +
+        "<pdfx:MSIP_Label_" + GUID + "_Name>C1-General</pdfx:MSIP_Label_" + GUID + "_Name>" +
+        "</rdf:Description>"
+    );
+  }
+
+  object(1, `<< /Type /Catalog /Pages 2 0 R${withXmp ? " /Metadata 4 0 R" : ""} >>`);
+  object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+  if (withXmp) {
+    offsets[4] = position;
+    write(`4 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${Buffer.byteLength(packet, "latin1")} >>\nstream\n${packet}\nendstream\nendobj\n`);
+  }
+  object(5, "<< /Title (Test document) /Producer (unit test) >>");
+  if (encrypted) object(6, "<< /Filter /Standard /V 2 /R 3 >>");
+
+  const xrefAt = position;
+  const size = encrypted ? 7 : 6;
+  let xref = `xref\n0 ${size}\n0000000000 65535 f \n`;
+  for (let n = 1; n < size; n++) {
+    xref += String(offsets[n] || 0).padStart(10, "0") + " 00000 n \n";
+  }
+  xref +=
+    `trailer\n<< /Size ${size} /Root 1 0 R /Info 5 0 R` +
+    (encrypted ? " /Encrypt 6 0 R" : "") +
+    ` /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>\n` +
+    `startxref\n${xrefAt}\n%%EOF\n`;
+  write(xref);
+
+  return Buffer.concat(chunks);
+}
+
+await checkAsync("pdf: writes the label into the existing XMP", async () => {
+  const before = new Uint8Array(makePdf());
+  const result = await SGPDFWrite.applyLabel(before, { guid: GUID, name: "C1-General", siteId: "site" });
+  eq(result.changed, true, "changed");
+  const described = SGLabels.describe(SGLabels.fromPdfBytes(result.bytes));
+  eq(described.labelName, "C1-General", "labelName");
+  eq(described.rank, "general", "rank");
+});
+
+await checkAsync("pdf: keeps the document bytes as an unchanged prefix", async () => {
+  const before = new Uint8Array(makePdf());
+  const result = await SGPDFWrite.applyLabel(before, GENERAL);
+  const prefix = result.bytes.subarray(0, before.length);
+  eq(Buffer.compare(Buffer.from(prefix), Buffer.from(before)), 0, "prefix");
+});
+
+await checkAsync("pdf: preserves the existing XMP properties", async () => {
+  const result = await SGPDFWrite.applyLabel(new Uint8Array(makePdf()), GENERAL);
+  const text = SGPDFWrite.toText(result.bytes);
+  if (!text.includes("Original title")) throw new Error("lost dc:title");
+  return true;
+});
+
+await checkAsync("pdf: appends a readable cross-reference section", async () => {
+  const result = await SGPDFWrite.applyLabel(new Uint8Array(makePdf()), GENERAL);
+  const text = SGPDFWrite.toText(result.bytes);
+  const trailer = SGPDFWrite.trailerOf(text);
+  if (!trailer.dict.Root || trailer.dict.Root.ref !== 1) throw new Error("Root lost");
+  if (trailer.dict.Prev === undefined) throw new Error("no /Prev");
+  if (text.slice(trailer.startxref, trailer.startxref + 4) !== "xref") throw new Error("startxref does not point at the table");
+  return true;
+});
+
+await checkAsync("pdf: adds /Metadata to a file that has none", async () => {
+  const before = new Uint8Array(makePdf({ withXmp: false }));
+  const result = await SGPDFWrite.applyLabel(before, GENERAL);
+  eq(result.changed, true, "changed");
+  eq(SGLabels.describe(SGLabels.fromPdfBytes(result.bytes)).rank, "general", "rank");
+  const text = SGPDFWrite.toText(result.bytes);
+  if (!/\/Metadata\s+\d+\s+0\s+R/.test(text.slice(before.length))) throw new Error("catalog was not pointed at the new part");
+});
+
+await checkAsync("pdf: refuses a file that already carries a label", async () => {
+  const result = await SGPDFWrite.applyLabel(new Uint8Array(makePdf({ labelled: true })), GENERAL);
+  eq(result.changed, false, "changed");
+  eq(result.reason, "already-labeled", "reason");
+});
+
+await checkAsync("pdf: refuses an encrypted file", async () => {
+  const result = await SGPDFWrite.applyLabel(new Uint8Array(makePdf({ encrypted: true })), GENERAL);
+  eq(result.changed, false, "changed");
+  eq(result.reason, "pdf-encrypted", "reason");
+});
+
+await checkAsync("pdf: second run is a no-op", async () => {
+  const first = await SGPDFWrite.applyLabel(new Uint8Array(makePdf()), GENERAL);
+  const second = await SGPDFWrite.applyLabel(first.bytes, GENERAL);
+  eq(second.changed, false, "changed");
+  eq(second.reason, "already-labeled", "reason");
+});
+
+await checkAsync("pdf: rejects a non-PDF", async () => {
+  try {
+    await SGPDFWrite.applyLabel(new TextEncoder().encode("hello"), GENERAL);
+    return false;
+  } catch (e) {
+    return /not a PDF/.test(e.message);
+  }
 });
 
 /* ---------- package integrity ---------- */

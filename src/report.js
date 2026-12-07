@@ -138,11 +138,13 @@ const ERROR_KEYS = {
   attachmentMissing: "err_attachmentMissing",
   notConfigured: "err_notConfigured",
   badRequest: "err_badRequest",
+  "pdf-encrypted": "err_pdfEncrypted",
+  "pdf-xmp-compressed": "err_pdfCompressed",
 };
 
 async function setupFix(current) {
   const candidates = (current.attachments || []).filter(
-    (a) => a.kind === "office" && !a.labelled && a.readable && !a.oversize
+    (a) => (a.kind === "office" || a.kind === "pdf") && !a.labelled && a.readable && !a.oversize
   );
   if (!candidates.length) return;
 
