@@ -668,6 +668,46 @@ check("i18n: every policy code has a string in both languages", () => {
   eq(missing, [], "missing translations");
 });
 
+check("pages: load every library their own script uses", () => {
+  const pages = ["src/report.html", "src/options.html", "src/popup.html"];
+  const globals = {
+    SGI18n: "src/lib/i18n.js",
+    SGPolicy: "src/lib/policy.js",
+    SGAttachments: "src/lib/attachments.js",
+    SGLabels: "src/lib/labels.js",
+    SGZip: "src/lib/zip.js",
+    SGZipWrite: "src/lib/zipwrite.js",
+    SGLabelsWrite: "src/lib/labelwrite.js",
+  };
+  const problems = [];
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(ROOT, page), "utf8");
+    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) =>
+      path.posix.normalize(path.posix.join(path.posix.dirname(page), m[1]))
+    );
+    const js = fs.readFileSync(path.join(ROOT, page.replace(/\.html$/, ".js")), "utf8");
+    for (const [name, file] of Object.entries(globals)) {
+      if (!new RegExp("\\b" + name + "\\.").test(js)) continue;
+      if (!scripts.includes(file)) problems.push(`${page}: uses ${name} but does not load ${file}`);
+    }
+  }
+  eq(problems, [], "missing script includes");
+});
+
+check("pages: every el(\"id\") call has matching markup", () => {
+  const pages = ["src/report.html", "src/options.html", "src/popup.html"];
+  const problems = [];
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(ROOT, page), "utf8");
+    const js = fs.readFileSync(path.join(ROOT, page.replace(/\.html$/, ".js")), "utf8");
+    const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    for (const m of js.matchAll(/\bel\("([^"]+)"\)/g)) {
+      if (!ids.has(m[1])) problems.push(`${page}: el("${m[1]}") has no element`);
+    }
+  }
+  eq(problems, [], "missing elements");
+});
+
 /* ---------- report ---------- */
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
