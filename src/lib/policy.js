@@ -238,7 +238,36 @@ var SGPolicy = (function () {
     return self.indexOf(value) === index;
   }
 
-  return { DEFAULTS, mergeSettings, kindOf, extensionOf, addressOf, domainOf, isInternalDomain, collectRecipients, evaluate };
+  // A level suffix already on the name, in either language. As a literal so
+  // the backslashes cannot be lost when the pattern is built from a string.
+  const LEVEL_SUFFIX = /_\((?:一般|社外秘|秘|極秘|General|Internal|Confidential|Secret)\)$/;
+
+  /*
+   * Appends the level to a file name the way the guard shows it:
+   *   report.docx -> report_(一般).docx
+   * A level suffix that is already there is replaced, so re-running the
+   * operation cannot stack them.
+   */
+  function withLevelSuffix(filename, word) {
+    const name = String(filename || "");
+    const dot = name.lastIndexOf(".");
+    const base = dot > 0 ? name.slice(0, dot) : name;
+    const extension = dot > 0 ? name.slice(dot) : "";
+    return base.replace(LEVEL_SUFFIX, "") + "_(" + word + ")" + extension;
+  }
+
+  return {
+    DEFAULTS,
+    mergeSettings,
+    kindOf,
+    extensionOf,
+    addressOf,
+    domainOf,
+    isInternalDomain,
+    collectRecipients,
+    evaluate,
+    withLevelSuffix,
+  };
 })();
 
 if (typeof globalThis !== "undefined") globalThis.SGPolicy = SGPolicy;

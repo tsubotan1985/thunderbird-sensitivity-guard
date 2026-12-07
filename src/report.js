@@ -68,11 +68,15 @@ function render(payload) {
   }
   for (const a of attachments) {
     const li = document.createElement("li");
+    li.dataset.attachmentId = String(a.id);
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = a.name;
+    const rank = document.createElement("span");
+    rank.className = "rank";
+    rank.textContent = "  —  " + rankText(a);
     li.appendChild(name);
-    li.appendChild(document.createTextNode("  —  " + rankText(a)));
+    li.appendChild(rank);
     el("attachments").appendChild(li);
   }
 
@@ -185,9 +189,23 @@ async function setupFix(current) {
       });
 
       if (response && response.ok) {
-        name.classList.add("done");
-        status.className = "status ok";
-        status.textContent = SGI18n.t("fixDone", { name: attachment.name, label: response.label });
+        const renamed = response.name || attachment.name;
+        name.textContent = renamed;
+        status.textContent = "";
+        button.remove();
+
+        // Keep the attachment list in step: new name, and the level now shown.
+        const row = document.querySelector(
+          '#attachments li[data-attachment-id="' + attachment.id + '"]'
+        );
+        if (row) {
+          const rowName = row.querySelector(".name");
+          const rowRank = row.querySelector(".rank");
+          if (rowName) rowName.textContent = renamed;
+          if (rowRank) {
+            rowRank.textContent = "  —  " + SGI18n.rankWord("general") + " (" + response.label + ")";
+          }
+        }
       } else {
         const code = (response && response.error) || "writeFailed";
         status.className = "status error";

@@ -161,14 +161,16 @@ async function applyGeneral(message) {
   if (SGPolicy.kindOf(attachment.name) !== "office") return { ok: false, error: "unsupported" };
 
   let result;
+  let newName = attachment.name;
   try {
     const file = await browser.compose.getAttachmentFile(attachmentId);
     const bytes = new Uint8Array(await file.arrayBuffer());
     result = await SGLabelsWrite.applyLabel(bytes, write);
     if (!result.changed) return { ok: false, error: result.reason || "writeFailed" };
 
-    const replacement = new File([result.bytes], attachment.name, { type: file.type || "" });
-    await browser.compose.updateAttachment(tabId, attachmentId, { file: replacement });
+    newName = SGPolicy.withLevelSuffix(attachment.name, SGI18n.rankWord("general"));
+    const replacement = new File([result.bytes], newName, { type: file.type || "" });
+    await browser.compose.updateAttachment(tabId, attachmentId, { file: replacement, name: newName });
   } catch (e) {
     console.error("Sensitivity Guard: label write failed", e);
     return { ok: false, error: "writeFailed", message: String(e && e.message ? e.message : e) };
@@ -190,11 +192,12 @@ async function applyGeneral(message) {
     t: new Date().toISOString(),
     tabId,
     name: attachment.name,
+    renamed: newName,
     label: result.labelName,
     guid: write.guid,
     verified,
   });
   await browser.storage.local.set({ labelLog: log.slice(0, 200) });
 
-  return { ok: true, label: result.labelName, verified };
+  return { ok: true, label: result.labelName, name: newName, verified };
 }

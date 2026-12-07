@@ -83,8 +83,9 @@ What it actually does:
 1. Reads the attachment bytes out of the composer.
 2. Adds `MSIP_Label_<GUID>_*` to `docProps/custom.xml`, creating the part and its
    `[Content_Types].xml` / `_rels/.rels` registrations when absent.
-3. Rebuilds the ZIP, swaps the attachment with `compose.updateAttachment()`, and
-   reads it back to confirm the label is there.
+3. Rebuilds the ZIP, swaps the attachment with `compose.updateAttachment()`,
+   renames it to `<name>_(一般)<ext>`, and reads it back to confirm the label is
+   there.
 
 The file on disk is not touched: the composer keeps its own copy, so editing the
 original would change nothing about what gets sent.
@@ -99,6 +100,8 @@ Guardrails, on purpose:
 - **Office only.** PDF labels live in XMP and need a different writer; use
   Acrobat or `Set-AIPFileLabel` for those.
 - Each click covers one file, and every write is logged with a timestamp.
+- The rename is the receipt: the level is in the attachment name, a suffix that
+  is already there is replaced, and running it twice does not stack them.
 
 Three details are load-bearing. `_ActionId` must be present, `_Enabled` and
 `_ContentBits` must be `vt:lpwstr` (not `vt:bool` / `vt:i4`), and `_SetDate`

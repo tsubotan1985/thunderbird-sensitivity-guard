@@ -621,6 +621,22 @@ await checkAsync("zipwrite: adds a new entry", async () => {
   eq(await SGZip.readText(after, "docProps/custom.xml"), "<x/>", "added entry");
 });
 
+check("rename: appends the level before the extension", () => {
+  eq(SGPolicy.withLevelSuffix("見積書.docx", "一般"), "見積書_(一般).docx", "basic");
+  eq(SGPolicy.withLevelSuffix("a.tar.gz", "一般"), "a.tar_(一般).gz", "last extension");
+  eq(SGPolicy.withLevelSuffix("noext", "一般"), "noext_(一般)", "no extension");
+});
+
+check("rename: never stacks the same suffix twice", () => {
+  eq(SGPolicy.withLevelSuffix("見積書_(一般).docx", "一般"), "見積書_(一般).docx", "same level");
+  eq(SGPolicy.withLevelSuffix("見積書_(社外秘).docx", "一般"), "見積書_(一般).docx", "replaced level");
+  eq(SGPolicy.withLevelSuffix("a_(General).xlsx", "一般"), "a_(一般).xlsx", "english suffix");
+});
+
+check("rename: leaves unrelated parenthetical names alone", () => {
+  eq(SGPolicy.withLevelSuffix("a_(v2).docx", "一般"), "a_(v2)_(一般).docx", "version suffix kept");
+});
+
 /* ---------- package integrity ---------- */
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
