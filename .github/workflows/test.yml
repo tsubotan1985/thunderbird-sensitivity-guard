@@ -22,5 +22,5 @@ jobs:
           done
       - name: Build the XPI
         run: |
-          ./build.sh
+          bash build.sh
           ls -l dist/
